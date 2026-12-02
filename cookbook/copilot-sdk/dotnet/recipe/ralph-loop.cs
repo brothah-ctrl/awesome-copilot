@@ -13,6 +13,11 @@ using GitHub.Copilot;
 // the "smart zone" of its context window. State is shared between
 // iterations via files on disk (IMPLEMENTATION_PLAN.md, AGENTS.md, specs/*).
 //
+// After build mode completes, inspect the final diff and test evidence, then
+// use Round Table's ship-check as a separate review gate before merge/publish.
+// The CLI is intentionally not invoked here: it is a separate tool and must
+// not be represented as having reviewed code it was not given.
+//
 // Usage:
 //   dotnet run                      # build mode, 50 iterations
 //   dotnet run plan                 # planning mode
@@ -48,7 +53,8 @@ try
                 Model = "gpt-5.3-codex",
                 // Pin the agent to the project directory
                 WorkingDirectory = Environment.CurrentDirectory,
-                // Auto-approve tool calls for unattended operation
+                // Auto-approve tool calls only inside a disposable sandbox/worktree.
+                // See the recipe documentation before enabling unattended operation.
                 OnPermissionRequest = PermissionHandler.ApproveAll,
             });
 
@@ -76,6 +82,13 @@ try
     }
 
     Console.WriteLine($"\nReached max iterations: {maxIterations}");
+    if (mode == "build")
+    {
+        Console.WriteLine("Before merging or publishing:");
+        Console.WriteLine("  1. Inspect the final diff and confirm the documented tests/builds passed.");
+        Console.WriteLine("  2. Run Round Table ship-check with an accurate summary and validation evidence.");
+        Console.WriteLine("  3. Resolve revise decisions; stop on reject. A human makes the final decision.");
+    }
 }
 finally
 {

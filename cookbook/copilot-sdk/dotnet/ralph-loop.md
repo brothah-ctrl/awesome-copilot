@@ -128,7 +128,7 @@ try
                 Model = "gpt-5.3-codex",
                 // Pin the agent to the project directory
                 WorkingDirectory = Environment.CurrentDirectory,
-                // Auto-approve tool calls for unattended operation
+                // Auto-approve tool calls only inside a disposable sandbox/worktree
                 OnPermissionRequest = PermissionHandler.ApproveAll,
             });
         try
@@ -155,12 +155,39 @@ try
     }
 
     Console.WriteLine($"\nReached max iterations: {maxIterations}");
+    if (mode == "build")
+    {
+        Console.WriteLine("Before merging or publishing, review the final diff and validation evidence.");
+        Console.WriteLine("Then run the Round Table ship-check gate described below.");
+    }
 }
 finally
 {
     await client.StopAsync();
 }
 ```
+
+### Add a Round Table Review Gate
+
+Ralph is the **builder loop**; [Round Table](https://github.com/MarkDonish/round-table-workspace) is a **separate decision/review layer**. Keep the gate after implementation and validation, before merge, release, or publication:
+
+```text
+Specs → Ralph plan → Ralph build iterations → tests/build/lint
+     → inspect final diff and evidence → Round Table ship-check
+         ├─ ship: human may proceed after reviewing the evidence
+         ├─ revise: put the panel's concrete follow-ups in the build prompt/plan and iterate
+         └─ reject: stop; do not merge or publish
+```
+
+After the build loop completes, review the actual diff and test output yourself, then run Round Table's `ship-check` with a concise change summary and the validation evidence. For example, from a Round Table Workspace checkout:
+
+```bash
+./rtw ship-check "Should we merge this change? Summary: <what changed>. Tests/build: <commands and results>. Risks or open questions: <items>."
+```
+
+Treat the result as a structured first-pass decision record, not proof that the panel inspected your source code or a replacement for tests, security review, or human ownership. Include enough accurate context in the question, inspect the diff yourself, and do not claim a check passed unless it actually ran. Round Table returns a practical `ship`, `revise`, or `reject` decision; a `revise` result should become explicit follow-up work for a new Ralph iteration. Never auto-merge or auto-publish based only on the panel's result.
+
+The Round Table CLI is a separate tool and is not invoked by the Copilot SDK sample. This keeps the recipe honest about the boundary between the two systems; use the commands and setup documented by the Round Table project.
 
 ### Required Project Files
 
@@ -211,6 +238,8 @@ creating ad-hoc copies.
 5. When authoring documentation, capture the why.
 6. Implement completely. No placeholders or stubs.
 7. Keep IMPLEMENTATION_PLAN.md current — future iterations depend on it.
+8. Do not merge, push, publish, or deploy. A human reviews the diff and
+   Round Table decision before any of those actions.
 ```
 
 ### Example `AGENTS.md`
@@ -237,9 +266,10 @@ dotnet build
 5. **Observe and tune**: Watch early iterations, add guardrails to prompts when the agent fails in specific ways
 6. **The plan is disposable**: If the agent goes off track, delete `IMPLEMENTATION_PLAN.md` and re-plan
 7. **Keep `AGENTS.md` brief**: It's loaded every iteration — operational info only, no progress notes
-8. **Use a sandbox**: The agent runs autonomously with full tool access — isolate it
+8. **Use a sandbox**: Run unattended agents in an isolated worktree/container with least privilege
 9. **Set `WorkingDirectory`**: Pin the session to your project root so tool operations resolve paths correctly
-10. **Auto-approve permissions**: Use `OnPermissionRequest` to allow tool calls without interrupting the loop
+10. **Treat auto-approval as a sandbox-only choice**: Do not run `ApproveAll` against an important working tree or with credentials accessible
+11. **Use Round Table before merge/publish**: Inspect the diff and evidence, then act on `ship`, `revise`, or `reject`; a human remains responsible
 
 ## When to Use a Ralph Loop
 
@@ -259,5 +289,6 @@ dotnet build
 
 ## See Also
 
+- [Round Table Workspace](https://github.com/MarkDonish/round-table-workspace) — optional pre-merge decision/review gate
 - [Error Handling](error-handling.md) — timeout patterns and graceful shutdown for long-running sessions
 - [Persisting Sessions](persisting-sessions.md) — save and resume sessions across restarts
